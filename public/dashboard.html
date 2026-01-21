@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>THE 10 MINUTE LOAN</title>
+  <style>
+    body { font-family: Arial; background: #f4f4f4; padding: 20px; }
+    h1 { margin-bottom: 5px; }
+    .stats div { margin: 5px 0; font-weight: bold; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; background: white; }
+    th, td { border: 1px solid #ccc; padding: 8px; text-align: center; }
+    th { background: #222; color: white; }
+    .overdue { background: #ffcccc; }
+    button { padding: 5px 10px; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+<h1>THE 10 MINUTE LOAN</h1>
+
+<div class="stats">
+  <div>Total Fund Raised: R <span id="totalRaised">0.00</span></div>
+  <div>Available Fund: R <span id="availableFund">0.00</span></div>
+  <div>Total Returnable: R <span id="totalReturnable">0.00</span></div>
+</div>
+
+<hr>
+
+<h3>Manual Fund Top-Up</h3>
+<input type="number" id="topupAmount" placeholder="Amount" />
+<button onclick="topUpFund()">Add Funds</button>
+
+<hr>
+
+<h3>Add Loan</h3>
+<form id="loanForm">
+  <input required placeholder="Borrower" id="borrower" />
+  <input required type="number" placeholder="Amount" id="amount" />
+  <input required type="number" placeholder="Interest %" id="interest" />
+  <input required type="number" placeholder="Months" id="months" />
+  <button>Add Loan</button>
+</form>
+
+<hr>
+
+<button onclick="archiveLoans()">Archive All Loans</button>
+
+<table>
+  <thead>
+    <tr>
+      <th>Borrower</th>
+      <th>Amount</th>
+      <th>Returnable</th>
+      <th>Status</th>
+      <th>Date</th>
+      <th>Action</th>
+    </tr>
+  </thead>
+  <tbody id="loanTable"></tbody>
+</table>
+
+<script>
+const API = 'http://localhost:3000';
+
+function num(v) {
+  return Number(v) || 0;
+}
+
+/* ======================
+   FETCH FUND SUMMARY
+   ====================== */
+async function fetchFund() {
+  const res = await fetch(`${API}/fund`);
+  const data = await res.json();
+
+  document.getElementById('totalRaised').textContent =
+    num(data.totalRaised).toFixed(2);
+
+  document.getElementById('availableFund').textContent =
+    num(data.availableFund).toFixed(2);
+
+  document.getElementById('totalReturnable').textContent =
+    num(data.totalReturnable).toFixed(2);
+}
+
+/* ======================
+   FETCH LOANS
+   ====================== */
+async function fetchLoans() {
+  const res = await fetch(`${API}/loans`);
+  const loans = await res.json();
+
+  const table = document.getElementById('loanTable');
+  table.innerHTML = '';
+
+  loans.forEach(loan => {
+    const tr = document.createElement('tr');
+
+    if (loan.display_status === 'Overdue') {
+      tr.classList.add('overdue');
+    }
+
+    tr.innerHTML = `
+      <td>${loan.borrower}</td>
+      <td>R ${num(loan.amount).toFixed(2)}</td>
+      <td>R ${num(loan.returnable).toFixed(2)}</td>
+      <td>${loan.display_status}</td>
+      <td>${new Date(loan.created_at).toLocaleDateString()}</td>
+      <td>
+        ${loan.status !== 'Paid'
+          ? `<button onclick="payLoan(${loan.id})">Pay</button>`
+          : `<button onclick="undoPayment(${loan.id})">Undo</button>`
+        }
+      </td>
+    `;
+
+    table.appendChild(tr);
+  });
+}
+
+/* ======================
+   ADD LOAN
+   ====================== */
+document.getElementById('loanForm').addEventListener('submit', async e => {
+  e.preventDefault();
+
+  await fetch(`${API}/loans`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      borrower: borrower.value,
+      amount: amount.value,
+      interest_rate: interest.value,
+      duration_months: months.value
+    })
+  });
+
+  e.target.reset();
+  refresh();
+});
+
+/* ======================
+   PAY / UNDO
+   ====================== */
+async function payLoan(id) {
+  await fetch(`${API}/loans/${id}/pay`, { method: 'POST' });
+  refresh();
+}
+
+async function undoPayment(id) {
+  await fetch(`${API}/loans/${id}/unpay`, { method: 'POST' });
+  refresh();
+}
+
+/* ======================
+   FUND TOP UP
+   ====================== */
+async function topUpFund() {
+  const amt = num(document.getElementById('topupAmount').value);
+  if (!amt) return;
+
+  await fetch(`${API}/fund/topup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount: amt })
+  });
+
+  document.getElementById('topupAmount').value = '';
+  refresh();
+}
+
+/* ======================
+   ARCHIVE
+   ====================== */
+async function archiveLoans() {
+  await fetch(`${API}/loans/clear`, { method: 'POST' });
+  refresh();
+}
+
+/* ======================
+   REFRESH
+   ====================== */
+async function refresh() {
+  await fetchFund();
+  await fetchLoans();
+}
+
+refresh();
+</script>
+
+</body>
+</html>
